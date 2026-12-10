@@ -1,0 +1,5 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+install_familien_ortung.sh
+custom_components/__init__.py

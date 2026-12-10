@@ -1,0 +1,179 @@
+"""Sammelt GPS, WLAN und Bluetooth/Router einer Person und berechnet den deutschen Status."""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_ANWESENHEIT,
+    CONF_GPS,
+    CONF_HEIM_SSIDS,
+    CONF_LOGBUCH,
+    CONF_NAME,
+    CONF_SSID,
+    DOMAIN,
+    UPDATE_MINUTEN,
+    VERLAUF_MAX,
+)
+from .logic import (
+    RICHTUNG_ZUHAUSE,
+    STATUS_ZUHAUSE,
+    Punkt,
+    Verlauf,
+    bestimme_status,
+    entfernung_km,
+    ereignis_text,
+    fahrtzeit_min,
+    lokal_zuhause,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def heim_ssids(text: str | list[str] | None) -> list[str]:
+    if not text:
+        return []
+    if isinstance(text, list):
+        return [t.strip() for t in text if t.strip()]
+    return [t.strip() for t in text.split(",") if t.strip()]
+
+
+class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Eine Person = ein Config-Entry = ein Coordinator."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        super().__init__(
+            hass, _LOGGER, name=f"{DOMAIN}_{entry.entry_id}",
+            update_interval=timedelta(minutes=UPDATE_MINUTEN), config_entry=entry,
+        )
+        self.entry = entry
+        self.verlauf = Verlauf()
+        self.status: str | None = None
+        self.status_seit: datetime | None = None
+        self.ereignisse: list[dict[str, str]] = []
+        self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+
+    @property
+    def cfg(self) -> dict[str, Any]:
+        # Optionen ersetzen die Einrichtung ganz (sonst bliebe ein geleertes Feld aus data stehen)
+        if self.entry.options:
+            return {CONF_NAME: self.entry.data[CONF_NAME], **self.entry.options}
+        return dict(self.entry.data)
+
+    @property
+    def person(self) -> str:
+        return self.cfg[CONF_NAME]
+
+    def quell_entitaeten(self) -> list[str]:
+        c = self.cfg
+        ids = [c[CONF_GPS]]
+        if c.get(CONF_SSID):
+            ids.append(c[CONF_SSID])
+        ids += list(c.get(CONF_ANWESENHEIT) or [])
+        return ids
+
+    async def async_load(self) -> None:
+        daten = await self._store.async_load() or {}
+        self.status = daten.get("status")
+        if seit := daten.get("status_seit"):
+            self.status_seit = dt_util.parse_datetime(seit)
+        self.ereignisse = daten.get("ereignisse", [])
+
+    def _speichern(self) -> None:
+        self._store.async_delay_save(lambda: {
+            "status": self.status,
+            "status_seit": self.status_seit.isoformat() if self.status_seit else None,
+            "ereignisse": self.ereignisse,
+        }, 10)
+
+    @callback
+    def async_start_listening(self) -> None:
+        @callback
+        def _geaendert(_event: Event[EventStateChangedData]) -> None:
+            self.async_set_updated_data(self._berechne())
+
+        self.entry.async_on_unload(
+            async_track_state_change_event(self.hass, self.quell_entitaeten(), _geaendert)
+        )
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        return self._berechne()
+
+    def _berechne(self) -> dict[str, Any]:
+        c = self.cfg
+        jetzt = dt_util.utcnow()
+        ts = jetzt.timestamp()
+
+        gps = self.hass.states.get(c[CONF_GPS])
+        gps_zustand = gps.state if gps else None
+        lat = gps.attributes.get(ATTR_LATITUDE) if gps else None
+        lon = gps.attributes.get(ATTR_LONGITUDE) if gps else None
+        genauigkeit = gps.attributes.get("gps_accuracy") if gps else None
+
+        heim = self.hass.states.get("zone.home")
+        km = None
+        if heim and lat is not None and lon is not None:
+            km = entfernung_km(lat, lon, heim.attributes[ATTR_LATITUDE], heim.attributes[ATTR_LONGITUDE])
+            self.verlauf.add(Punkt(ts, lat, lon, km))
+
+        ssid_state = self.hass.states.get(c[CONF_SSID]) if c.get(CONF_SSID) else None
+        ssid = ssid_state.state if ssid_state else None
+        anwesenheit = [
+            (s.state if (s := self.hass.states.get(e)) else None) for e in (c.get(CONF_ANWESENHEIT) or [])
+        ]
+        lokal, quellen = lokal_zuhause(ssid, heim_ssids(c.get(CONF_HEIM_SSIDS)), anwesenheit)
+        if gps_zustand == "home":
+            quellen = ["GPS", *quellen]
+
+        zonen_name = gps_zustand if gps_zustand not in (None, "home", "not_home") else None
+        steht = self.verlauf.steht(ts)
+        status = bestimme_status(gps_zustand, zonen_name, lokal, steht)
+        zuhause = status == STATUS_ZUHAUSE
+
+        if status != self.status:
+            text = ereignis_text(self.person, self.status, status)
+            if text:
+                self._ereignis(text, jetzt)
+            self.status = status
+            self.status_seit = jetzt
+            self._speichern()
+        elif self.status_seit is None:
+            self.status_seit = jetzt
+
+        richtung = RICHTUNG_ZUHAUSE if zuhause else self.verlauf.richtung(ts)
+        minuten = fahrtzeit_min(km, self.verlauf.annaeherung_kmh(ts), zuhause)
+        return {
+            "status": status,
+            "status_seit": self.status_seit,
+            "zuhause": zuhause,
+            "quellen": quellen,
+            "ssid": ssid,
+            "entfernung_km": 0.0 if zuhause else (round(km, 1) if km is not None else None),
+            "richtung": richtung,
+            "fahrtzeit_min": minuten,
+            "ankunft": (jetzt + timedelta(minutes=minuten)) if minuten and not zuhause else None,
+            "latitude": lat,
+            "longitude": lon,
+            "gps_accuracy": genauigkeit,
+            "gps_zustand": gps_zustand,
+            "ereignisse": list(self.ereignisse),
+        }
+
+    def _ereignis(self, text: str, zeit: datetime) -> None:
+        self.ereignisse.insert(0, {"zeit": dt_util.as_local(zeit).strftime("%d.%m. %H:%M"), "text": text})
+        del self.ereignisse[VERLAUF_MAX:]
+        if self.cfg.get(CONF_LOGBUCH, True) and self.hass.services.has_service("logbook", "log"):
+            self.hass.async_create_task(self.hass.services.async_call(
+                "logbook", "log", {"name": self.person, "message": text.removeprefix(self.person).strip(),
+                                   "domain": DOMAIN},
+            ))

@@ -1,0 +1,87 @@
+"""Echter HA-Test: Person einrichten, Zustände ändern, deutsche Sensoren prüfen; Apple-Konto mit Fake-API."""
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+DOMAIN = "familien_ortung"
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+async def _zone(hass):
+    hass.config.latitude, hass.config.longitude = 51.0, 13.0
+    assert await async_setup_component(hass, "zone", {"zone": [
+        {"name": "Schülerhilfe", "latitude": 51.05, "longitude": 13.0, "radius": 100}]})
+    await hass.async_block_till_done()
+
+
+async def test_person(hass: HomeAssistant):
+    await _zone(hass)
+    hass.states.async_set("device_tracker.leonie_app", "home", {"latitude": 51.0, "longitude": 13.0, "gps_accuracy": 5})
+    hass.states.async_set("sensor.leonie_ssid", "Matzen")
+    entry = MockConfigEntry(domain=DOMAIN, title="Leonie", data={
+        "typ": "person", "name": "Leonie", "gps_tracker": "device_tracker.leonie_app",
+        "ssid_sensor": "sensor.leonie_ssid", "heim_ssids": "Matzen", "logbuch": False})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    ids = {e.entity_id for e in hass.states.async_all() if "ortung_leonie" in e.entity_id}
+    assert "sensor.ortung_leonie_status" in ids, ids
+    assert hass.states.get("sensor.ortung_leonie_status").state == "Zuhause"
+    assert hass.states.get("binary_sensor.ortung_leonie_im_haus_erkannt").state == "on"
+    assert hass.states.get("device_tracker.ortung_leonie_ortung").state == "home"
+
+    # Haus verlassen, WLAN weg, Zone Schülerhilfe
+    hass.states.async_set("sensor.leonie_ssid", "Not Connected")
+    hass.states.async_set("device_tracker.leonie_app", "Schülerhilfe",
+                          {"latitude": 51.05, "longitude": 13.0, "gps_accuracy": 5})
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.ortung_leonie_status").state == "Schülerhilfe"
+    assert float(hass.states.get("sensor.ortung_leonie_entfernung_nach_hause").state) == pytest.approx(5.6, abs=0.1)
+    assert hass.states.get("device_tracker.ortung_leonie_ortung").state == "Schülerhilfe"
+    ereignis = hass.states.get("sensor.ortung_leonie_letztes_ereignis")
+    assert ereignis.state == "Leonie hat das Haus verlassen und ist bei Schülerhilfe angekommen", ereignis
+    assert len(ereignis.attributes["verlauf"]) == 1
+
+
+async def test_apple(hass: HomeAssistant):
+    await _zone(hass)
+    geraet = MagicMock()
+    geraet.data = {"id": "abc", "name": "Jessicas Watch", "deviceDisplayName": "Apple Watch",
+                   "batteryLevel": 0.42, "batteryStatus": "NotCharging"}
+    geraet.location = {"latitude": 51.05, "longitude": 13.0, "horizontalAccuracy": 20}
+    api = MagicMock(requires_2fa=False)
+    api.devices.__iter__.return_value = iter([geraet])
+    entry = MockConfigEntry(domain=DOMAIN, title="Apple-Konto x", unique_id="apple_x",
+                            data={"typ": "apple", "apple_id": "x@y.de", "passwort": "p"})
+    entry.add_to_hass(hass)
+    with patch("custom_components.familien_ortung.apple.anmelden", return_value=api):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    tracker = hass.states.get("device_tracker.jessicas_watch_find_my")
+    assert tracker is not None, [s.entity_id for s in hass.states.async_all()]
+    assert tracker.state == "Schülerhilfe"
+    assert hass.states.get("sensor.jessicas_watch_akku").state == "42"
+
+
+async def test_config_flow_apple_2fa(hass: HomeAssistant):
+    api = MagicMock(requires_2fa=True)
+    api.validate_2fa_code.return_value = True
+    with patch("custom_components.familien_ortung.apple.anmelden", return_value=api), \
+         patch("custom_components.familien_ortung.async_setup_entry", return_value=True):
+        r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        assert r["type"] == "menu"
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "apple"})
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"apple_id": "x@y.de", "passwort": "p"})
+        assert r["step_id"] == "code"
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": "123 456"})
+        assert r["type"] == "create_entry", r
+    api.validate_2fa_code.assert_called_once_with("123456")

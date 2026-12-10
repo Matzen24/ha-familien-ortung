@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Familien-Ortung",
+        "menu_options": {
+          "person": "Person hinzufügen",
+          "apple": "Apple-Konto verbinden (Find My für Watch und iPad)"
+        }
+      },
+      "person": {
+        "title": "Person hinzufügen",
+        "description": "Eine Person pro Eintrag. Für jede weitere Person die Integration erneut hinzufügen.",
+        "data": {
+          "name": "Name",
+          "gps_tracker": "Standort-Tracker (Companion-App oder Find-My-Gerät)",
+          "ssid_sensor": "WLAN-Sensor der Companion-App (SSID)",
+          "heim_ssids": "WLAN-Namen zuhause (mit Komma getrennt)",
+          "anwesenheit": "Weitere Anwesenheit: Bluetooth, Router (FRITZ!Box/UniFi)",
+          "logbuch": "Ereignisse ins Logbuch schreiben"
+        },
+        "data_description": {
+          "anwesenheit": "Zählt als zuhause, wenn eine davon „home“ oder „an“ meldet."
+        }
+      },
+      "apple": {
+        "title": "Apple-Konto verbinden",
+        "description": "Für Geräte ohne Companion-App, z. B. Apple Watch und iPad. Danach erscheinen alle Geräte des Kontos samt Familienfreigabe.",
+        "data": {
+          "apple_id": "Apple-ID (E-Mail)",
+          "passwort": "Passwort"
+        }
+      },
+      "code": {
+        "title": "Bestätigungscode",
+        "description": "Apple hat einen sechsstelligen Code an deine Geräte geschickt. Bitte hier eingeben.",
+        "data": {
+          "code": "Code"
+        }
+      }
+    },
+    "error": {
+      "name_leer": "Bitte einen Namen eingeben.",
+      "anmeldung": "Anmeldung fehlgeschlagen. Apple-ID und Passwort prüfen.",
+      "gesperrt": "Das Apple-Konto ist gesperrt. Bitte erst auf iforgot.apple.com entsperren.",
+      "code_falsch": "Der Code stimmt nicht oder ist abgelaufen."
+    },
+    "abort": {
+      "already_configured": "Dieser Standort-Tracker ist schon einer Person zugeordnet.",
+      "reauth_successful": "Apple-Konto wieder verbunden."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ortung einstellen",
+        "data": {
+          "gps_tracker": "Standort-Tracker (Companion-App oder Find-My-Gerät)",
+          "ssid_sensor": "WLAN-Sensor der Companion-App (SSID)",
+          "heim_ssids": "WLAN-Namen zuhause (mit Komma getrennt)",
+          "anwesenheit": "Weitere Anwesenheit: Bluetooth, Router (FRITZ!Box/UniFi)",
+          "logbuch": "Ereignisse ins Logbuch schreiben"
+        }
+      }
+    }
+  },
+  "entity": {
+    "device_tracker": {
+      "ortung": {
+        "name": "Ortung"
+      },
+      "find_my": {
+        "name": "Find My"
+      }
+    },
+    "binary_sensor": {
+      "im_haus": {
+        "name": "Im Haus erkannt"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "status_seit": {
+        "name": "Status seit"
+      },
+      "entfernung": {
+        "name": "Entfernung nach Hause"
+      },
+      "richtung": {
+        "name": "Richtung"
+      },
+      "fahrtzeit": {
+        "name": "Fahrtzeit nach Hause"
+      },
+      "ankunft": {
+        "name": "Ankunft zuhause"
+      },
+      "letztes_ereignis": {
+        "name": "Letztes Ereignis"
+      },
+      "akku": {
+        "name": "Akku"
+      }
+    }
+  }
+}
