@@ -18,3 +18,5 @@ TYP_APPLE = "apple"
 CONF_APPLE_ID = "apple_id"
 CONF_PASSWORT = "passwort"
 CONF_CODE = "code"
+
+VERSION = "0.3.0"

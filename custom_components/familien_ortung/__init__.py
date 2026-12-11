@@ -6,7 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_TYP, TYP_APPLE
+from .const import CONF_TYP, TYP_APPLE, VERSION
 
 PLATFORMS = [Platform.DEVICE_TRACKER, Platform.SENSOR, Platform.BINARY_SENSOR]
 
@@ -18,6 +18,9 @@ def ist_apple(entry: ConfigEntry) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: OrtungConfigEntry) -> bool:
+    from .panel import async_panel_einrichten  # noqa: PLC0415
+
+    await async_panel_einrichten(hass, VERSION)
     if ist_apple(entry):
         from .apple import AppleCoordinator  # noqa: PLC0415
 

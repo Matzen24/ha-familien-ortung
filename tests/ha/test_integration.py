@@ -85,3 +85,25 @@ async def test_config_flow_apple_2fa(hass: HomeAssistant):
         r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": "123 456"})
         assert r["type"] == "create_entry", r
     api.validate_2fa_code.assert_called_once_with("123456")
+
+
+async def test_panel_daten(hass: HomeAssistant, hass_ws_client):
+    await _zone(hass)
+    hass.states.async_set("device_tracker.matze_app", "not_home",
+                          {"latitude": 51.05, "longitude": 13.0, "gps_accuracy": 5, "battery_level": 64})
+    entry = MockConfigEntry(domain=DOMAIN, title="Matze", data={
+        "typ": "person", "name": "Matze", "gps_tracker": "device_tracker.matze_app", "logbuch": False})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert "familien-ortung" in hass.data["frontend_panels"]
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "familien_ortung/daten"})
+    res = await client.receive_json()
+    assert res["success"], res
+    p = res["result"]["personen"][0]
+    assert p["name"] == "Matze" and p["akku"] == 64 and p["zuhause"] is False
+    assert p["km"] == pytest.approx(5.6, abs=0.1)
+    assert p["tracker"] == "device_tracker.ortung_matze_ortung"
+    assert res["result"]["geraete"] == []

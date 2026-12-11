@@ -11,6 +11,10 @@ Deutschsprachige Home-Assistant-Integration zur Ortung der Familie – ein schla
 - **Im Haus**: Abgleich mit Heim-WLAN (SSID-Sensor der Companion-App) und Anwesenheits-/Bluetooth-Entitäten
 - **Apple „Wo ist?“**: Geräte ohne App (Apple Watch, iPad) samt Akkustand
 
+## Dashboard
+
+Nach der Installation erscheint in der Seitenleiste **Familien-Ortung**: Radar mit Entfernung und Richtung, Karten je Person (Status, Akku, Fahrtzeit/Ankunft), weitere Apple-Geräte (Watch, iPad) mit Akku und ein gemeinsames Ereignisprotokoll. Keine Karte und keine YAML-Konfiguration nötig.
+
 ## Installation über HACS
 
 1. HACS → ⋮ → **Benutzerdefinierte Repositories**
