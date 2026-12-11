@@ -84,7 +84,9 @@ const CSS = `
 .devs,.log{position:relative;margin-top:18px}
 .drow{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
 .d{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;cursor:pointer;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);animation:enter .6s both}
-.d .ic{flex:0 0 38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#9cc7ff;background:rgba(90,180,255,.12)}
+.d .ic{position:relative;flex:0 0 54px;height:54px;border-radius:14px;display:grid;place-items:center;color:#9cc7ff;
+ background:radial-gradient(circle at 50% 40%,rgba(120,190,255,.22),rgba(90,180,255,.06));overflow:hidden}
+.d .ic img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
 .d .tx{min-width:0;flex:1}
 .d b{display:block;font-size:15px;font-weight:600}
 .d small{display:block;font-size:13px;color:#8aa0b6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -287,10 +289,14 @@ class FamilienOrtungPanel extends HTMLElement {
       const geortet = this._ts(g.geortet), stale = geortet ? Date.now() - geortet > 6 * 3600e3 : true;
       const where = zn || (g.km != null ? `Unterwegs · ${this._km(g.km)}` : "kein Standort");
       return `<div class="d" data-ent="${esc(g.tracker)}" style="animation-delay:${0.3 + n * 0.05}s;${stale ? "opacity:.6" : ""}">
-        <div class="ic">${svg(this._devIcon(g.modell), 22)}</div>
+        <div class="ic">${svg(this._devIcon(g.modell), 26)}${(g.bilder || []).length ? `<img alt="" src="${esc(g.bilder[0])}" data-alt="${esc((g.bilder || []).slice(1).join("|"))}">` : ""}</div>
         <div class="tx"><b>${esc(g.name)}</b><small>${esc(where)} · ${this._ago(geortet)}</small></div>
         <div class="bb" style="--bc:${this._batColor(g.akku)}"><div><i style="width:${g.akku ?? 0}%"></i></div><span>${g.laedt ? "⚡ " : ""}${g.akku ?? "–"} %</span></div></div>`;
     }).join("");
+    r.getElementById("devs").querySelectorAll("img").forEach((img) => {
+      img.onerror = () => { const rest = (img.dataset.alt || "").split("|").filter(Boolean);
+        if (rest.length) { img.dataset.alt = rest.slice(1).join("|"); img.src = rest[0]; } else img.remove(); };
+    });
 
     /* Ereignisprotokoll: alle Personen, neueste zuerst */
     const parse = (z) => { const m = /^(\d\d)\.(\d\d)\. (\d\d):(\d\d)$/.exec(z || ""); if (!m) return 0;

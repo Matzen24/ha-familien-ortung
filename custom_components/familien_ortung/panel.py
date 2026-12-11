@@ -91,6 +91,17 @@ def _bild(hass: HomeAssistant, name: str, quelle: str | None) -> str | None:
     return None
 
 
+def _bilder(g: dict[str, Any]) -> list[str]:
+    """Produktbilder wie in „Wo ist?“ (Apple-CDN), vom genauesten zum allgemeinsten."""
+    klasse, modell, farbe = g.get("klasse"), g.get("roh_modell"), g.get("farbe")
+    if not klasse or not modell:
+        return []
+    basis = "https://statici.icloud.com/fmipmobile/deviceImages-9.0"
+    namen = [f"{modell}-{farbe}"] if farbe else []
+    namen.append(modell)
+    return [f"{basis}/{klasse}/{n}/online-infobox__3x.png" for n in namen]
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/daten"})
 @callback
 def ws_daten(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
@@ -140,6 +151,10 @@ def ws_daten(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             tid = _eid(reg, "device_tracker", f"apple_{gid}_find_my")
             if tid in quellen:
                 continue
+            klasse = (g.get("klasse") or g.get("modell") or "").lower()
+            # iPhones gehören auf die Personenkarten; Geräte ganz ohne Standort sind Altlasten
+            if "iphone" in klasse or g.get("latitude") is None:
+                continue
             st = hass.states.get(tid) if tid else None
             km = None
             if hlat is not None and g.get("latitude") is not None:
@@ -147,6 +162,7 @@ def ws_daten(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             zeit = g.get("zeitpunkt")
             geraete.append({
                 "name": g.get("name"), "modell": g.get("modell") or "",
+                "bilder": _bilder(g),
                 "tracker": tid, "zustand": st.state if st else None, "km": km,
                 "akku": g.get("akku"), "laedt": g.get("akku_status") in ("Charging", "Charged"),
                 "geortet": dt_util.utc_from_timestamp(zeit / 1000).isoformat() if isinstance(zeit, (int, float)) else None,

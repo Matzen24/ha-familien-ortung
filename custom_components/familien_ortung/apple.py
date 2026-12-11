@@ -79,6 +79,9 @@ def geraete_lesen(api) -> dict[str, dict[str, Any]]:
             "zeitpunkt": ort.get("timeStamp"),
             "akku": round(akku * 100) if isinstance(akku, (int, float)) else None,
             "akku_status": daten.get("batteryStatus"),
+            "klasse": daten.get("deviceClass"),
+            "roh_modell": daten.get("rawDeviceModel"),
+            "farbe": daten.get("deviceColor"),
         }
     return ergebnis
 
