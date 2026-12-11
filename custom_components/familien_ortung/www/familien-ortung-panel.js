@@ -15,9 +15,9 @@ const svg = (n, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}">
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const CSS = `
-:host{display:block;height:100%}
+:host{display:block;height:100%;overflow:hidden}*{box-sizing:border-box}.grid>*,.t{min-width:0}
 *{box-sizing:border-box}
-.wrap{position:relative;overflow:auto;min-height:100%;height:100%;color:#e8eef5;padding:22px clamp(12px,2.4vw,34px) 28px;
+.wrap{position:relative;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;min-height:100%;height:100%;color:#e8eef5;padding:22px clamp(12px,2.4vw,34px) 28px;
  font-family:var(--paper-font-body1_-_font-family,Roboto,"Segoe UI",sans-serif);
  background:radial-gradient(120% 80% at 0% 0%,#2a2350 0%,#121a2e 45%,#081019 100%)}
 .bgorb{position:absolute;border-radius:50%;filter:blur(90px);opacity:.26;animation:orb 26s ease-in-out infinite;pointer-events:none}
@@ -38,7 +38,7 @@ const CSS = `
 .btn{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;font-size:15px;cursor:pointer;color:#dfe8f2;
  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);transition:background .2s}
 .btn:hover,.btn.on{background:rgba(255,255,255,.14)}
-.grid{position:relative;display:grid;grid-template-columns:minmax(300px,440px) 1fr;gap:18px;align-items:start}
+.grid{position:relative;display:grid;grid-template-columns:minmax(300px,440px) minmax(0,1fr);gap:18px;align-items:start}
 @media (max-width:900px){.grid{grid-template-columns:1fr}}
 .radar{aspect-ratio:1;width:100%;display:block}
 .radar .ring{fill:none;stroke:rgba(140,170,210,.16);stroke-width:1}

@@ -20,4 +20,4 @@ CONF_APPLE_ID = "apple_id"
 CONF_PASSWORT = "passwort"
 CONF_CODE = "code"
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
