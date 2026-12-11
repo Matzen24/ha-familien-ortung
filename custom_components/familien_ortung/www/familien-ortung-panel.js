@@ -99,6 +99,18 @@ const CSS = `
 .ev time{color:#8aa0b6;font-variant-numeric:tabular-nums}
 .ev i{width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
 .empty{color:#8aa0b6;font-size:14px;padding:6px 2px}
+.modal{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:rgba(3,8,16,.62);backdrop-filter:blur(6px);animation:enter .25s both}
+.modal[hidden]{display:none}
+.mbox{width:min(760px,94vw);max-height:92vh;overflow:auto;padding:18px;border-top:3px solid var(--c)}
+.mhead{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.mhead b{font-size:22px}
+.mhead .w{color:#cfe0ee;font-size:15px}
+.mhead .x{margin-left:auto;cursor:pointer;font-size:26px;line-height:1;color:#9fb2c6;padding:4px 8px}
+.map{position:relative;width:100%;aspect-ratio:16/10;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.1);background:#0b1222}
+.map iframe{position:absolute;inset:0;width:100%;height:100%;border:0;filter:invert(.92) hue-rotate(180deg) saturate(.75) brightness(.95)}
+.mrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.mrow .kv{flex:1 1 140px}
+.mlinks{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .foot{position:relative;margin-top:14px;font-size:12px;color:#5f7389;text-align:right}
 .wrap.ready .p,.wrap.ready .d{animation:none}
 `;
@@ -154,7 +166,8 @@ class FamilienOrtungPanel extends HTMLElement {
         <div class="people" id="people"></div>
       </div>
       <div class="devs t" id="devbox"><div class="lbl">Weitere Geräte <span class="r" id="dsum"></span></div><div class="drow" id="devs"></div></div>
-      <div class="foot" id="foot"></div></div>`;
+      <div class="foot" id="foot"></div>
+      <div class="modal" id="modal" hidden><div class="t mbox" id="mbox"></div></div></div>`;
     r.getElementById("menu").addEventListener("click", () =>
       this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })));
     r.getElementById("logbtn").addEventListener("click", (e) => {
@@ -169,6 +182,9 @@ class FamilienOrtungPanel extends HTMLElement {
         window.dispatchEvent(new CustomEvent("location-changed"));
         return;
       }
+      if (e.target.id === "modal" || e.target.closest(".x")) { r.getElementById("modal").hidden = true; return; }
+      const pk = e.target.closest("[data-person]");
+      if (pk) { this._karte(+pk.dataset.person); return; }
       const m = e.target.closest("[data-ent]");
       if (m && m.dataset.ent) this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: m.dataset.ent } }));
     });
@@ -202,6 +218,38 @@ class FamilienOrtungPanel extends HTMLElement {
   }
   _batColor(b) { return b == null ? "#6f8399" : b <= 15 ? "#ff5d5d" : b <= 35 ? "#ffb547" : "#8BD46A"; }
   _devIcon(m) { m = (m || "").toLowerCase(); return m.includes("watch") ? "watch" : m.includes("ipad") ? "tablet" : m.includes("mac") ? "mac" : "phone"; }
+
+  _karte(i) {
+    const r = this.shadowRoot, p = (this._d?.personen || [])[i];
+    if (!p) return;
+    const heim = this._d.heim || {};
+    const lat = p.lat ?? heim.lat, lon = p.lon ?? heim.lon;
+    let karte = `<div class="empty">Kein Standort bekannt.</div>`;
+    if (lat != null && lon != null) {
+      const km = Math.max(p.km || 0, 0.3);
+      const d = Math.min(Math.max(km * 0.004, 0.004), 0.6);
+      const bbox = [lon - d * 1.6, lat - d, lon + d * 1.6, lat + d].map((v) => v.toFixed(5)).join(",");
+      karte = `<div class="map"><iframe loading="lazy" referrerpolicy="no-referrer"
+        src="https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat.toFixed(6)},${lon.toFixed(6)}"></iframe></div>`;
+    }
+    const seit = this._ts(p.seit), ank = this._ts(p.ankunft);
+    const wo = p.zuhause ? "Zuhause" : (!["Unterwegs", "Steht", "Unbekannt"].includes(p.status) ? p.status : `${p.status} · ${this._km(p.km)}`);
+    const kv = [["Status seit", seit ? this._clock(seit) : "–"], ["Entfernung", this._km(p.km)],
+      ["Fahrtzeit", p.zuhause ? "–" : p.fahrtzeit != null ? `${p.fahrtzeit} Min` : "–"],
+      ["Ankunft", ank && !p.zuhause ? `~${this._clock(ank)}` : "–"], ["Akku", p.akku != null ? `${p.akku} %` : "–"],
+      ["Geortet", `${this._ago(this._ts(p.geortet))}${p.quelle ? " · " + p.quelle.replace(/ Find My$/, "") : ""}`]];
+    const osm = lat != null ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}` : null;
+    const gmaps = lat != null ? `https://www.google.com/maps/search/?api=1&query=${lat},${lon}` : null;
+    r.getElementById("mbox").style.setProperty("--c", p.farbe);
+    r.getElementById("mbox").innerHTML = `<div class="mhead"><div class="av" style="--c:${p.farbe};${p.bild ? `background-image:url('${esc(p.bild)}')` : ""}">${p.bild ? "" : esc(p.name[0])}</div>
+        <div><b>${esc(p.name)}</b><div class="w">${esc(wo)}</div></div><span class="x" title="Schließen">×</span></div>
+      ${karte}
+      <div class="mrow">${kv.map(([k, v]) => `<div class="kv"><small>${k}</small><span>${esc(v)}</span></div>`).join("")}</div>
+      <div class="mlinks">${gmaps ? `<a class="btn" href="${gmaps}" target="_blank" rel="noopener">In Google Maps öffnen</a>` : ""}
+        ${osm ? `<a class="btn" href="${osm}" target="_blank" rel="noopener">OpenStreetMap</a>` : ""}
+        <span class="btn" data-ent="${esc(p.tracker)}">Verlauf &amp; Details</span></div>`;
+    r.getElementById("modal").hidden = false;
+  }
 
   _render() {
     if (!this._built) return;
@@ -237,7 +285,7 @@ class FamilienOrtungPanel extends HTMLElement {
       }
       const rr = scale(p.km || 0), x = 200 + rr * Math.cos(ang), y = 200 + rr * Math.sin(ang);
       const lx = x > 300 ? -10 : 10, anchor = x > 300 ? "end" : "start";
-      return `<g class="dot" data-ent="${esc(p.tracker)}" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px);opacity:${p.stale ? 0.5 : 1}">
+      return `<g class="dot" data-person="${p.i}" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px);opacity:${p.stale ? 0.5 : 1}">
         <circle class="pulse" r="9" fill="${p.farbe}" opacity=".5"/><circle r="7" fill="${p.farbe}" stroke="#0b1222" stroke-width="2"/>
         <text class="nm" x="${lx}" y="4" text-anchor="${anchor}" fill="${p.farbe}">${esc(p.name)}</text></g>`;
     }).join("");
@@ -264,7 +312,7 @@ class FamilienOrtungPanel extends HTMLElement {
       const trip = moving ? `<div class="trip ${towards ? "to" : ""}"><i style="width:${Math.max(6, Math.min(100, 100 - (scale(p.km || 0) - r0) / (R - r0) * 100)).toFixed(0)}%"></i></div>` : "";
       const warn = ["unavailable", "unknown"].includes(p.quelle_zustand) ? `<div class="warn">⚠ Standortquelle nicht erreichbar</div>`
         : p.stale ? `<div class="warn">Letzte Ortung ${this._ago(p.geortet)}</div>` : "";
-      return `<div class="t p ${p.zuhause ? "" : "away"} ${p.stale ? "stale" : ""}" style="--c:${p.farbe};animation-delay:${n * 0.06}s" data-ent="${esc(p.tracker)}">
+      return `<div class="t p ${p.zuhause ? "" : "away"} ${p.stale ? "stale" : ""}" style="--c:${p.farbe};animation-delay:${n * 0.06}s" data-person="${p.i}">
         <div class="ptop">
           <div class="av" style="${p.bild ? `background-image:url('${esc(p.bild)}')` : ""};--sc:${p.zuhause ? "#8BD46A" : "#5ab4ff"}">${p.bild ? "" : esc(p.name[0])}
             <span class="st">${p.zuhause ? svg("home", 13) : svg("phone", 13)}</span></div>
@@ -275,7 +323,7 @@ class FamilienOrtungPanel extends HTMLElement {
         </div>
         ${trip}
         <div class="kvs">${kvs.map(([k, v]) => `<div class="kv"><small>${k}</small><span>${esc(v)}</span></div>`).join("")}</div>
-        ${warn}
+        ${warn}${p.quelle ? `<div class="src">geortet über ${esc(p.quelle.replace(/ Find My$/, ""))}</div>` : ""}
       </div>`;
     }).join("");
 

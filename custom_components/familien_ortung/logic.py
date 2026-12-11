@@ -213,3 +213,36 @@ def weg_bestaetigt(war_zuhause: bool, roh_zuhause: bool, km: float | None,
     if jetzt - seit < WEG_BESTAETIGEN_S:
         return True, seit
     return False, None
+
+
+# ---------- Mehrere Geräte je Person: welche Ortung zählt? ----------
+
+FRISCH_FENSTER_S = 15 * 60     # Ortungen, die höchstens so viel älter als die neueste sind, gelten als „gleich frisch“
+WEG_GILT_KM = 0.5              # ab dieser Entfernung zählt ein Gerät als „unterwegs“
+
+
+@dataclass
+class Ortung:
+    quelle: str                 # Entity-ID
+    zustand: str | None         # home / not_home / Zonenname
+    lat: float | None
+    lon: float | None
+    genauigkeit: float | None
+    zeit: float | None          # Unix-Sekunden der Ortung
+    km: float | None = None     # Entfernung nach Hause
+
+
+def waehle_ortung(ortungen: list[Ortung]) -> Ortung | None:
+    """Neueste Ortung gewinnt. Sind mehrere gleich frisch, gewinnt „unterwegs“:
+    liegengelassen wird ein Gerät zuhause – die Uhr am Arm ist dann die Wahrheit."""
+    gueltig = [o for o in ortungen if o.zustand not in (None, "unknown", "unavailable")]
+    if not gueltig:
+        return ortungen[0] if ortungen else None
+    mit_zeit = [o for o in gueltig if o.zeit is not None]
+    if not mit_zeit:
+        return gueltig[0]
+    neueste = max(o.zeit for o in mit_zeit)
+    frisch = [o for o in mit_zeit if neueste - o.zeit <= FRISCH_FENSTER_S]
+    weg = [o for o in frisch if o.zustand != "home" and (o.km is None or o.km >= WEG_GILT_KM)]
+    pool = weg or frisch
+    return max(pool, key=lambda o: o.zeit)

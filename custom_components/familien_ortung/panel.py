@@ -121,9 +121,13 @@ def ws_daten(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         k = e.runtime_data
         d = k.data or {}
         quelle = k.cfg.get(CONF_GPS)
-        quellen.add(quelle)
-        qs = hass.states.get(quelle) if quelle else None
+        quellen.update(k.tracker())
+        aktiv = d.get("quelle") or quelle
+        qs = hass.states.get(aktiv) if aktiv else None
         akku, laedt = _akku(hass, quelle)
+        if akku is None:
+            akku, laedt = _akku(hass, aktiv)
+        geortet = d.get("geortet")
         personen.append({
             "name": k.person,
             "farbe": FARBEN[len(personen) % len(FARBEN)],
@@ -138,7 +142,9 @@ def ws_daten(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             "fahrtzeit": d.get("fahrtzeit_min"),
             "ankunft": _iso(d.get("ankunft")),
             "lat": d.get("latitude"), "lon": d.get("longitude"),
-            "geortet": _iso(qs.last_updated) if qs else None,
+            "geortet": dt_util.utc_from_timestamp(geortet).isoformat() if geortet
+                       else (_iso(qs.last_updated) if qs else None),
+            "quelle": qs.name if qs else None,
             "quelle_zustand": qs.state if qs else None,
             "akku": akku, "laedt": laedt,
             "ereignisse": d.get("ereignisse") or [],

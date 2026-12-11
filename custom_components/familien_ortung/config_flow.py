@@ -22,6 +22,7 @@ from .const import (
     CONF_PASSWORT,
     CONF_SSID,
     CONF_TYP,
+    CONF_ZUSATZ,
     DOMAIN,
     TYP_APPLE,
     TYP_PERSON,
@@ -40,6 +41,9 @@ def _schema(werte: dict[str, Any], mit_name: bool) -> vol.Schema:
     # Jeder Tracker geht: Companion-App, Find-My-Gerät dieser Integration usw.
     felder[vol.Required(CONF_GPS, default=werte.get(CONF_GPS, vol.UNDEFINED))] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain="device_tracker")
+    )
+    felder[vol.Optional(CONF_ZUSATZ, description=_vorschlag(CONF_ZUSATZ, werte))] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="device_tracker", multiple=True)
     )
     felder[vol.Optional(CONF_SSID, description=_vorschlag(CONF_SSID, werte))] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain="sensor", integration="mobile_app")

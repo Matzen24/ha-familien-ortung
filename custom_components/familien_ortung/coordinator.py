@@ -21,6 +21,7 @@ from .const import (
     CONF_LOGBUCH,
     CONF_NAME,
     CONF_SSID,
+    CONF_ZUSATZ,
     DOMAIN,
     UPDATE_MINUTEN,
     VERLAUF_MAX,
@@ -29,6 +30,8 @@ from .logic import (
     RICHTUNG_ZUHAUSE,
     STATUS_ZUHAUSE,
     Punkt,
+    WEG_GILT_KM,
+    Ortung,
     Verlauf,
     WlanLerner,
     bestimme_status,
@@ -38,6 +41,7 @@ from .logic import (
     gueltige_ssid,
     lokal_zuhause,
     nah_zuhause,
+    waehle_ortung,
     weg_bestaetigt,
 )
 
@@ -67,6 +71,7 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.ereignisse: list[dict[str, str]] = []
         self.lerner = WlanLerner()
         self._weg_seit: float | None = None
+        self._zeiten: dict[str, float] = {}   # wann jeder Tracker zuletzt wirklich geortet hat
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
 
     @property
@@ -80,9 +85,26 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def person(self) -> str:
         return self.cfg[CONF_NAME]
 
+    def tracker(self) -> list[str]:
+        """Haupt-Tracker (Companion-App) und weitere Geräte der Person (iPhone/Watch aus Find My)."""
+        c = self.cfg
+        zusatz = c.get(CONF_ZUSATZ)
+        if zusatz is None:  # nie eingestellt -> passende iPhones/Uhren aus Find My selbst finden
+            from .erkennung import begleitgeraete  # noqa: PLC0415
+
+            zusatz = begleitgeraete(self.hass, self.person)
+        return [c[CONF_GPS], *[t for t in zusatz if t != c[CONF_GPS]]]
+
+    def _ortungszeit(self, eid: str) -> float | None:
+        st = self.hass.states.get(eid)
+        if st and (g := st.attributes.get("geortet")):
+            if d := dt_util.parse_datetime(str(g)):
+                return d.timestamp()
+        return self._zeiten.get(eid)
+
     def quell_entitaeten(self) -> list[str]:
         c = self.cfg
-        ids = [c[CONF_GPS]]
+        ids = self.tracker()
         if c.get(CONF_SSID):
             ids.append(c[CONF_SSID])
         ids += list(c.get(CONF_ANWESENHEIT) or [])
@@ -94,6 +116,7 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if seit := daten.get("status_seit"):
             self.status_seit = dt_util.parse_datetime(seit)
         self.ereignisse = daten.get("ereignisse", [])
+        self._zeiten = {k: float(v) for k, v in (daten.get("zeiten") or {}).items()}
         wlan = daten.get("wlan") or {}
         self.lerner = WlanLerner(dict(wlan.get("zuhause", {})), dict(wlan.get("unterwegs", {})))
 
@@ -102,13 +125,24 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "status": self.status,
             "status_seit": self.status_seit.isoformat() if self.status_seit else None,
             "ereignisse": self.ereignisse,
+            "zeiten": self._zeiten,
             "wlan": {"zuhause": self.lerner.zuhause, "unterwegs": self.lerner.unterwegs},
         }, 10)
 
     @callback
     def async_start_listening(self) -> None:
         @callback
-        def _geaendert(_event: Event[EventStateChangedData]) -> None:
+        def _geaendert(event: Event[EventStateChangedData]) -> None:
+            alt, neu = event.data["old_state"], event.data["new_state"]
+            eid = event.data["entity_id"]
+            # Echte neue Ortung (nicht nur Wiederherstellung nach Neustart) -> Zeit merken
+            if eid in self.tracker() and alt is not None and neu is not None and (
+                alt.state != neu.state
+                or alt.attributes.get(ATTR_LATITUDE) != neu.attributes.get(ATTR_LATITUDE)
+                or alt.attributes.get(ATTR_LONGITUDE) != neu.attributes.get(ATTR_LONGITUDE)
+            ):
+                self._zeiten[eid] = dt_util.utcnow().timestamp()
+                self._speichern()
             self.async_set_updated_data(self._berechne())
 
         self.entry.async_on_unload(
@@ -123,16 +157,27 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         jetzt = dt_util.utcnow()
         ts = jetzt.timestamp()
 
-        gps = self.hass.states.get(c[CONF_GPS])
-        gps_zustand = gps.state if gps else None
-        lat = gps.attributes.get(ATTR_LATITUDE) if gps else None
-        lon = gps.attributes.get(ATTR_LONGITUDE) if gps else None
-        genauigkeit = gps.attributes.get("gps_accuracy") if gps else None
-
         heim = self.hass.states.get("zone.home")
-        km = None
-        if heim and lat is not None and lon is not None:
-            km = entfernung_km(lat, lon, heim.attributes[ATTR_LATITUDE], heim.attributes[ATTR_LONGITUDE])
+        hlat = heim.attributes[ATTR_LATITUDE] if heim else None
+        hlon = heim.attributes[ATTR_LONGITUDE] if heim else None
+        ortungen: list[Ortung] = []
+        for eid in self.tracker():
+            st = self.hass.states.get(eid)
+            if st is None:
+                continue
+            la, lo = st.attributes.get(ATTR_LATITUDE), st.attributes.get(ATTR_LONGITUDE)
+            ortungen.append(Ortung(
+                eid, st.state, la, lo, st.attributes.get("gps_accuracy"), self._ortungszeit(eid),
+                entfernung_km(la, lo, hlat, hlon) if None not in (la, lo, hlat, hlon) else None,
+            ))
+        gewaehlt = waehle_ortung(ortungen)
+        gps_zustand = gewaehlt.zustand if gewaehlt else None
+        lat = gewaehlt.lat if gewaehlt else None
+        lon = gewaehlt.lon if gewaehlt else None
+        genauigkeit = gewaehlt.genauigkeit if gewaehlt else None
+        km = gewaehlt.km if gewaehlt else None
+        quelle = gewaehlt.quelle if gewaehlt else c[CONF_GPS]
+        if km is not None:
             self.verlauf.add(Punkt(ts, lat, lon, km))
 
         ssid_state = self.hass.states.get(c[CONF_SSID]) if c.get(CONF_SSID) else None
@@ -152,6 +197,9 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         heim_wlan = heim_ssids(c.get(CONF_HEIM_SSIDS)) + self.lerner.heim_ssids()
 
         lokal, quellen = lokal_zuhause(ssid, heim_wlan, anwesenheit)
+        # Ein frisch geortetes Begleitgerät (Uhr, iPhone) weit weg schlägt WLAN/Router des liegengelassenen Handys
+        if lokal and quelle != c[CONF_GPS] and km is not None and km >= WEG_GILT_KM:
+            lokal, quellen = False, []
         if gps_zustand == "home":
             quellen = ["GPS", *quellen]
         elif nah:
@@ -194,6 +242,8 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "longitude": lon,
             "gps_accuracy": genauigkeit,
             "gps_zustand": gps_zustand,
+            "quelle": quelle,
+            "geortet": gewaehlt.zeit if gewaehlt else None,
             "ereignisse": list(self.ereignisse),
         }
 

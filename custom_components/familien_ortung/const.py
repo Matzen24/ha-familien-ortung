@@ -8,6 +8,7 @@ CONF_SSID = "ssid_sensor"
 CONF_HEIM_SSIDS = "heim_ssids"
 CONF_ANWESENHEIT = "anwesenheit"
 CONF_LOGBUCH = "logbuch"
+CONF_ZUSATZ = "weitere_tracker"
 
 VERLAUF_MAX = 30          # Ereignisse im Attribut „verlauf“
 UPDATE_MINUTEN = 1
@@ -19,4 +20,4 @@ CONF_APPLE_ID = "apple_id"
 CONF_PASSWORT = "passwort"
 CONF_CODE = "code"
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"

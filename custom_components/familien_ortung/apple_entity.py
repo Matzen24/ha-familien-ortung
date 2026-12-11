@@ -63,6 +63,15 @@ class AppleTracker(AppleGeraetEntity, TrackerEntity):
     def battery_level(self) -> int | None:
         return self.g.get("akku")
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        zeit = self.g.get("zeitpunkt")
+        if not isinstance(zeit, (int, float)):
+            return {}
+        from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+        return {"geortet": dt_util.utc_from_timestamp(zeit / 1000).isoformat()}
+
 
 class AppleAkku(AppleGeraetEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.BATTERY

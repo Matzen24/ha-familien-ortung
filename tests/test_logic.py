@@ -81,3 +81,15 @@ def test_weg_bestaetigen():
     assert L.weg_bestaetigt(True, False, 2.0, None, 1000) == (False, None)
     # Signal wieder da: sofort zuhause
     assert L.weg_bestaetigt(True, True, 0.3, 900, 1000) == (True, None)
+
+def test_waehle_ortung():
+    app_alt = L.Ortung("app", "home", 51.0, 13.0, 10, 1000, 0.0)
+    uhr = L.Ortung("uhr", "not_home", 51.3, 12.4, 10, 1000 + 3600, 40.0)
+    assert L.waehle_ortung([app_alt, uhr]).quelle == "uhr"           # frischer gewinnt
+    app_neu = L.Ortung("app", "home", 51.0, 13.0, 10, 1000 + 3500, 0.0)
+    assert L.waehle_ortung([app_neu, uhr]).quelle == "uhr"           # gleich frisch: unterwegs gewinnt
+    uhr_daheim = L.Ortung("uhr", "home", 51.0, 13.0, 10, 1000 + 3600, 0.0)
+    assert L.waehle_ortung([app_neu, uhr_daheim]).quelle == "uhr"    # beide zuhause: neueste
+    schule = L.Ortung("fm", "Schule", 51.0, 13.0, 5, 1000 + 3600, 0.2)
+    assert L.waehle_ortung([app_alt, schule]).quelle == "fm"
+    assert L.waehle_ortung([L.Ortung("x", "unavailable", None, None, None, 5), app_alt]).quelle == "app"

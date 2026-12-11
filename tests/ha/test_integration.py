@@ -142,3 +142,31 @@ async def test_auto_einrichtung(hass: HomeAssistant):
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "auto"})
     assert r["type"] == "abort" and r["reason"] == "nichts_gefunden"
+
+
+async def test_begleitgeraet_frischer(hass: HomeAssistant):
+    """Handy-App steht alt auf „home“, die Uhr ist frisch in Leipzig -> unterwegs."""
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+    await _zone(hass)
+    hass.states.async_set("device_tracker.jess_app", "home", {"latitude": 51.0, "longitude": 13.0, "gps_accuracy": 10})
+    hass.states.async_set("device_tracker.jess_uhr", "not_home", {
+        "latitude": 51.3, "longitude": 12.4, "gps_accuracy": 10,
+        "geortet": dt_util.utcnow().isoformat()})
+    entry = MockConfigEntry(domain=DOMAIN, title="Jessica", data={
+        "typ": "person", "name": "Jessica", "gps_tracker": "device_tracker.jess_app",
+        "weitere_tracker": ["device_tracker.jess_uhr"], "logbuch": False})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.ortung_jessica_status").state in ("Unterwegs", "Steht")
+    assert float(hass.states.get("sensor.ortung_jessica_entfernung_nach_hause").state) > 30
+
+
+def test_passt_zu():
+    from custom_components.familien_ortung.erkennung import passt_zu
+    assert passt_zu("Nikel", "Niklas")
+    assert passt_zu("Jessica", "Apple Watch von Jessica")
+    assert passt_zu("Leonie", "Leonie‘s Iphone (2)")
+    assert passt_zu("Rosie", "iPhone von ROSI (2)")
+    assert not passt_zu("Oma", "DOROTHEAs iPhone")

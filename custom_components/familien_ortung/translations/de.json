@@ -18,7 +18,8 @@
           "ssid_sensor": "WLAN-Sensor der Companion-App (SSID)",
           "heim_ssids": "WLAN-Namen zuhause (optional, wird sonst gelernt)",
           "anwesenheit": "Weitere Anwesenheit: Bluetooth, Router (FRITZ!Box/UniFi)",
-          "logbuch": "Ereignisse ins Logbuch schreiben"
+          "logbuch": "Ereignisse ins Logbuch schreiben",
+          "weitere_tracker": "Weitere Geräte der Person (iPhone/Uhr aus „Wo ist?“) – leer lassen: automatisch"
         },
         "data_description": {
           "anwesenheit": "Zählt als zuhause, wenn eine davon „home“ oder „an“ meldet."
@@ -65,7 +66,8 @@
           "ssid_sensor": "WLAN-Sensor der Companion-App (SSID)",
           "heim_ssids": "WLAN-Namen zuhause (optional, wird sonst gelernt)",
           "anwesenheit": "Weitere Anwesenheit: Bluetooth, Router (FRITZ!Box/UniFi)",
-          "logbuch": "Ereignisse ins Logbuch schreiben"
+          "logbuch": "Ereignisse ins Logbuch schreiben",
+          "weitere_tracker": "Weitere Geräte der Person (iPhone/Uhr aus „Wo ist?“) – leer lassen: automatisch"
         }
       }
     }
