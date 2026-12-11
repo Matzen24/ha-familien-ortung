@@ -24,5 +24,11 @@ Nach der Installation erscheint in der Seitenleiste **Familien-Ortung**: Radar m
 
 ## Einrichtung
 
+**Empfohlen:** Integration hinzufügen → **„Familie automatisch einrichten“**. Alle Personen mit Companion-App werden auf einmal angelegt, WLAN-Sensor und Router/Bluetooth-Tracker werden selbst zugeordnet. Das Heim-WLAN muss niemand eintragen: Die Integration lernt es, sobald das Handy per GPS sicher zuhause ist.
+
+Zuhause-Erkennung: WLAN, Router/Bluetooth oder GPS (mit Toleranz um die Heimzone). „Weg“ wird erst nach 3 Minuten ohne Zuhause-Signal gemeldet – kurze WLAN-Aussetzer lösen keinen Fehlalarm aus.
+
+Von Hand:
+
 - **Person**: Name, GPS-Tracker (z. B. Companion-App), optional SSID-Sensor, Heim-WLAN-Namen und Anwesenheits-Entitäten.
 - **Apple-Konto**: Apple-ID und Passwort, danach den Bestätigungscode (2FA) eingeben. Alle Geräte des Kontos erscheinen als Tracker mit Akkusensor.

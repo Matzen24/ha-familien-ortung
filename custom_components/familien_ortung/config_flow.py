@@ -73,7 +73,35 @@ class OrtungConfigFlow(ConfigFlow, domain=DOMAIN):
         self._reauth: ConfigEntry | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="user", menu_options=["person", "apple"])
+        return self.async_show_menu(step_id="user", menu_options=["auto", "person", "apple"])
+
+    async def async_step_auto(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Alle Personen mit Companion-App auf einmal einrichten."""
+        from .erkennung import alle_vorschlaege  # noqa: PLC0415
+
+        schon_da = {e.unique_id for e in self._async_current_entries(include_ignore=False) if e.unique_id}
+        neu, ohne = alle_vorschlaege(self.hass, schon_da)
+        if not neu:
+            return self.async_abort(reason="nichts_gefunden",
+                                    description_placeholders={"ohne": ", ".join(ohne) or "–"})
+        if user_input is None:
+            return self.async_show_form(
+                step_id="auto", data_schema=vol.Schema({}),
+                description_placeholders={
+                    "liste": "\n".join(f"- {v[CONF_NAME]}" for v in neu),
+                    "ohne": ", ".join(ohne) or "–",
+                })
+        erste, *rest = neu
+        for daten in rest:
+            self.hass.async_create_task(self.hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": "import"}, data=daten))
+        await self.async_set_unique_id(erste[CONF_GPS])
+        return self.async_create_entry(title=erste[CONF_NAME], data=erste)
+
+    async def async_step_import(self, daten: dict[str, Any]) -> ConfigFlowResult:
+        await self.async_set_unique_id(daten[CONF_GPS])
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=daten[CONF_NAME], data=daten)
 
     async def async_step_person(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         fehler: dict[str, str] = {}

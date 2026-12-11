@@ -4,8 +4,9 @@
       "user": {
         "title": "Familien-Ortung",
         "menu_options": {
-          "person": "Person hinzufügen",
-          "apple": "Apple-Konto verbinden (Find My für Watch und iPad)"
+          "auto": "Set up family automatically (recommended)",
+          "person": "Add one person manually",
+          "apple": "Connect Apple account (Find My for Watch and iPad)"
         }
       },
       "person": {
@@ -37,6 +38,10 @@
         "data": {
           "code": "Code"
         }
+      },
+      "auto": {
+        "title": "Set up family automatically",
+        "description": "Found – these people will be set up with their companion app:\n{liste}\n\nWi-Fi sensor and router/Bluetooth are assigned automatically. The home Wi-Fi is learned automatically.\n\nWithout companion app: {ohne}"
       }
     },
     "error": {
@@ -47,7 +52,8 @@
     },
     "abort": {
       "already_configured": "Dieser Standort-Tracker ist schon einer Person zugeordnet.",
-      "reauth_successful": "Apple-Konto wieder verbunden."
+      "reauth_successful": "Apple-Konto wieder verbunden.",
+      "nichts_gefunden": "No new person with companion app found. Without app: {ohne}."
     }
   },
   "options": {

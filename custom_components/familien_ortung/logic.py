@@ -149,3 +149,67 @@ def ereignis_text(name: str, alt: str | None, neu: str) -> str | None:
     if neu in bewegung:
         return f"{name} hat {alt} verlassen"
     return f"{name} ist bei {neu} angekommen"
+
+
+# ---------- Zuhause-Erkennung: Toleranz, gelerntes WLAN, Bestätigung ----------
+
+NAH_RADIUS_KM = 0.15          # so nah an der Heimzone gilt GPS als „zuhause“
+MAX_GENAUIGKEIT_M = 200       # schlechtere GPS-Ortung erweitert den Radius nicht weiter
+WEG_BESTAETIGEN_S = 180       # „weg“ erst nach 3 Minuten ohne Zuhause-Signal …
+WEG_SOFORT_KM = 1.0           # … außer man ist schon deutlich weg
+LERN_MINDEST = 3              # so oft zuhause gesehen, dann gilt ein WLAN als Heim-WLAN
+UNGUELTIGE_SSIDS = {"", "not connected", "<not connected>", "unknown", "unavailable", "none",
+                    "nicht verbunden", "<unknown ssid>"}
+
+
+def gueltige_ssid(ssid: str | None) -> bool:
+    return bool(ssid) and ssid.strip().casefold() not in UNGUELTIGE_SSIDS
+
+
+def nah_zuhause(km: float | None, genauigkeit_m: float | None, heim_radius_m: float | None) -> bool:
+    """GPS knapp außerhalb der (oft winzigen) Heimzone zählt noch als zuhause."""
+    if km is None:
+        return False
+    grenze = max(NAH_RADIUS_KM, ((heim_radius_m or 0) + min(genauigkeit_m or 0, MAX_GENAUIGKEIT_M)) / 1000)
+    return km <= grenze
+
+
+@dataclass
+class WlanLerner:
+    """Merkt sich, welche WLANs zuhause (und welche unterwegs) gesehen werden."""
+
+    zuhause: dict[str, int] = field(default_factory=dict)
+    unterwegs: dict[str, int] = field(default_factory=dict)
+
+    def lernen(self, ssid: str | None, sicher_zuhause: bool, sicher_weg: bool) -> bool:
+        """Gibt True zurück, wenn sich etwas geändert hat."""
+        if not gueltige_ssid(ssid):
+            return False
+        k = ssid.strip()
+        if sicher_zuhause:
+            self.zuhause[k] = min(self.zuhause.get(k, 0) + 1, 1000)
+            return True
+        if sicher_weg:
+            self.unterwegs[k] = min(self.unterwegs.get(k, 0) + 1, 1000)
+            return True
+        return False
+
+    def heim_ssids(self) -> list[str]:
+        return [s for s, n in self.zuhause.items()
+                if n >= LERN_MINDEST and n > 3 * self.unterwegs.get(s, 0)]
+
+
+def weg_bestaetigt(war_zuhause: bool, roh_zuhause: bool, km: float | None,
+                   weg_seit: float | None, jetzt: float) -> tuple[bool, float | None]:
+    """Hält „zuhause“ kurz fest, damit ein WLAN-/GPS-Aussetzer keinen Fehlalarm auslöst.
+
+    Gibt (zuhause, neues weg_seit) zurück.
+    """
+    if roh_zuhause or not war_zuhause:
+        return roh_zuhause, None
+    if km is not None and km >= WEG_SOFORT_KM:
+        return False, None
+    seit = weg_seit if weg_seit is not None else jetzt
+    if jetzt - seit < WEG_BESTAETIGEN_S:
+        return True, seit
+    return False, None

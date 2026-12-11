@@ -31,7 +31,7 @@ SENSOREN = (
         key="status", icon="mdi:account-marker",
         wert=lambda d: d["status"],
         attribute=lambda d: {"seit": d["status_seit"], "erkannt_durch": ", ".join(d["quellen"]) or "GPS",
-                             "wlan": d["ssid"]},
+                             "wlan": d["ssid"], "heim_wlan": d.get("heim_wlan", [])},
     ),
     OrtungSensorBeschreibung(
         key="status_seit", device_class=SensorDeviceClass.TIMESTAMP,

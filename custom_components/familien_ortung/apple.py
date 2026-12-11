@@ -25,9 +25,39 @@ def cookie_ordner(hass: HomeAssistant) -> str:
     return str(pfad)
 
 
+def _sprache_setzen(hass: HomeAssistant) -> None:
+    """pyicloud meldet sich als „en-US“ an – dann fragt Apple auf dem iPhone auf Englisch.
+
+    Wir geben die Sprache und Zeitzone von Home Assistant mit (z. B. de-DE).
+    """
+    import json  # noqa: PLC0415
+
+    from pyicloud import base  # noqa: PLC0415
+
+    sprache = (hass.config.language or "de").replace("_", "-")
+    if "-" not in sprache:
+        sprache = f"{sprache}-{(hass.config.country or sprache).upper()}"
+    if hasattr(base, "_HEADERS"):
+        base._HEADERS["Accept-Language"] = f"{sprache},{sprache.split('-')[0]};q=0.9"  # noqa: SLF001
+    kopf = getattr(base, "_AUTH_HEADERS_JSON", None)
+    if isinstance(kopf, dict) and "X-Apple-FD-Client-Info" in kopf:
+        try:
+            info = json.loads(kopf["X-Apple-FD-Client-Info"])
+        except ValueError:
+            return
+        info["L"] = sprache
+        kopf["X-Apple-FD-Client-Info"] = json.dumps(info, separators=(",", ":"))
+        kopf["Accept-Language"] = f"{sprache},{sprache.split('-')[0]};q=0.9"
+
+
 def anmelden(hass: HomeAssistant, apple_id: str, passwort: str):
     """Blockierend: meldet an (nutzt gespeicherte Sitzung, wenn vorhanden)."""
     from pyicloud import PyiCloudService  # noqa: PLC0415 - erst bei Bedarf laden
+
+    try:
+        _sprache_setzen(hass)
+    except Exception:  # noqa: BLE001 - Sprache ist Komfort, Anmeldung geht vor
+        _LOGGER.debug("Sprache für Apple-Anmeldung nicht gesetzt", exc_info=True)
 
     return PyiCloudService(apple_id, passwort, cookie_directory=cookie_ordner(hass), refresh_interval=None)
 

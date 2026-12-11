@@ -4,18 +4,19 @@
       "user": {
         "title": "Familien-Ortung",
         "menu_options": {
-          "person": "Person hinzufügen",
+          "auto": "Familie automatisch einrichten (empfohlen)",
+          "person": "Eine Person von Hand hinzufügen",
           "apple": "Apple-Konto verbinden (Find My für Watch und iPad)"
         }
       },
       "person": {
         "title": "Person hinzufügen",
-        "description": "Eine Person pro Eintrag. Für jede weitere Person die Integration erneut hinzufügen.",
+        "description": "Eine Person pro Eintrag. Das Heim-WLAN musst du nicht eintragen – es wird automatisch gelernt.",
         "data": {
           "name": "Name",
           "gps_tracker": "Standort-Tracker (Companion-App oder Find-My-Gerät)",
           "ssid_sensor": "WLAN-Sensor der Companion-App (SSID)",
-          "heim_ssids": "WLAN-Namen zuhause (mit Komma getrennt)",
+          "heim_ssids": "WLAN-Namen zuhause (optional, wird sonst gelernt)",
           "anwesenheit": "Weitere Anwesenheit: Bluetooth, Router (FRITZ!Box/UniFi)",
           "logbuch": "Ereignisse ins Logbuch schreiben"
         },
@@ -37,6 +38,10 @@
         "data": {
           "code": "Code"
         }
+      },
+      "auto": {
+        "title": "Familie automatisch einrichten",
+        "description": "Gefunden – diese Personen werden mit ihrer Companion-App eingerichtet:\n{liste}\n\nWLAN-Sensor und Router/Bluetooth werden automatisch zugeordnet. Das Heim-WLAN lernt die Integration von selbst.\n\nOhne Companion-App (später über das Apple-Konto möglich): {ohne}"
       }
     },
     "error": {
@@ -47,7 +52,8 @@
     },
     "abort": {
       "already_configured": "Dieser Standort-Tracker ist schon einer Person zugeordnet.",
-      "reauth_successful": "Apple-Konto wieder verbunden."
+      "reauth_successful": "Apple-Konto wieder verbunden.",
+      "nichts_gefunden": "Keine neue Person mit Companion-App gefunden. Ohne App: {ohne}. Installiere die Home-Assistant-App auf dem Handy und ordne sie der Person zu – oder verbinde das Apple-Konto."
     }
   },
   "options": {
@@ -57,7 +63,7 @@
         "data": {
           "gps_tracker": "Standort-Tracker (Companion-App oder Find-My-Gerät)",
           "ssid_sensor": "WLAN-Sensor der Companion-App (SSID)",
-          "heim_ssids": "WLAN-Namen zuhause (mit Komma getrennt)",
+          "heim_ssids": "WLAN-Namen zuhause (optional, wird sonst gelernt)",
           "anwesenheit": "Weitere Anwesenheit: Bluetooth, Router (FRITZ!Box/UniFi)",
           "logbuch": "Ereignisse ins Logbuch schreiben"
         }

@@ -47,3 +47,37 @@ def test_ereignis():
     assert L.ereignis_text("Leonie", "Schülerhilfe", "Unterwegs") == "Leonie hat Schülerhilfe verlassen"
     assert L.ereignis_text("Leonie", "Unterwegs", "Steht") is None
     assert L.ereignis_text("Leonie", None, "Zuhause") is None
+
+def test_nah_zuhause():
+    assert L.nah_zuhause(0.12, 10, 19)          # 120 m, winzige Heimzone -> noch zuhause
+    assert not L.nah_zuhause(0.4, 10, 19)
+    assert L.nah_zuhause(0.25, 150, 100)        # schlechte Ortung erweitert den Radius
+    assert not L.nah_zuhause(None, 10, 19)
+
+def test_wlan_lernen():
+    w = L.WlanLerner()
+    for _ in range(3):
+        w.lernen("Fam.Beier", True, False)
+    w.lernen("Not Connected", True, False)
+    assert w.heim_ssids() == ["Fam.Beier"]
+    for _ in range(2):
+        w.lernen("Hotspot", True, False)
+    assert "Hotspot" not in w.heim_ssids()      # zu selten
+    for _ in range(4):
+        w.lernen("FRITZ!Box", True, False)
+    for _ in range(2):
+        w.lernen("FRITZ!Box", False, True)      # auch unterwegs gesehen -> kein Heim-WLAN
+    assert "FRITZ!Box" not in w.heim_ssids()
+
+def test_weg_bestaetigen():
+    # kurzer Aussetzer: bleibt zuhause
+    z, seit = L.weg_bestaetigt(True, False, 0.3, None, 1000)
+    assert z and seit == 1000
+    z, seit = L.weg_bestaetigt(True, False, 0.3, seit, 1100)
+    assert z
+    z, seit = L.weg_bestaetigt(True, False, 0.3, seit, 1000 + L.WEG_BESTAETIGEN_S)
+    assert not z and seit is None
+    # schon deutlich weg: sofort
+    assert L.weg_bestaetigt(True, False, 2.0, None, 1000) == (False, None)
+    # Signal wieder da: sofort zuhause
+    assert L.weg_bestaetigt(True, True, 0.3, 900, 1000) == (True, None)

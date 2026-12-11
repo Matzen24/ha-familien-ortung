@@ -107,3 +107,38 @@ async def test_panel_daten(hass: HomeAssistant, hass_ws_client):
     assert p["km"] == pytest.approx(5.6, abs=0.1)
     assert p["tracker"] == "device_tracker.ortung_matze_ortung"
     assert res["result"]["geraete"] == []
+
+
+async def test_auto_einrichtung(hass: HomeAssistant):
+    from homeassistant.helpers import entity_registry as er
+    await _zone(hass)
+    reg = er.async_get(hass)
+    from pytest_homeassistant_custom_component.common import MockConfigEntry as _M
+    app = _M(domain="mobile_app"); app.add_to_hass(hass)
+    from homeassistant.helpers import device_registry as dr
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=app.entry_id, identifiers={("mobile_app", "x")})
+    reg.async_get_or_create("device_tracker", "mobile_app", "t1", suggested_object_id="anna_app", device_id=dev.id)
+    reg.async_get_or_create("sensor", "mobile_app", "s1", suggested_object_id="anna_ssid", device_id=dev.id)
+    hass.states.async_set("device_tracker.anna_app", "home", {"source_type": "gps", "latitude": 51.0, "longitude": 13.0})
+    hass.states.async_set("sensor.anna_ssid", "Heimnetz")
+    hass.states.async_set("device_tracker.anna_fritz", "home", {"source_type": "router"})
+    hass.states.async_set("device_tracker.ben_app", "not_home", {"source_type": "gps", "latitude": 51.1, "longitude": 13.0})
+    hass.states.async_set("person.anna", "home", {"friendly_name": "Anna",
+                          "device_trackers": ["device_tracker.anna_app", "device_tracker.anna_fritz"]})
+    hass.states.async_set("person.ben", "not_home", {"friendly_name": "Ben", "device_trackers": ["device_tracker.ben_app"]})
+    hass.states.async_set("person.oma", "unknown", {"friendly_name": "Oma", "device_trackers": []})
+
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "auto"})
+    assert r["step_id"] == "auto" and "Anna" in r["description_placeholders"]["liste"]
+    assert r["description_placeholders"]["ohne"] == "Oma"
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
+    await hass.async_block_till_done()
+    entries = {e.title: e for e in hass.config_entries.async_entries(DOMAIN)}
+    assert set(entries) == {"Anna", "Ben"}
+    a = entries["Anna"].data
+    assert a["ssid_sensor"] == "sensor.anna_ssid" and a["anwesenheit"] == ["device_tracker.anna_fritz"]
+    # zweiter Durchlauf findet nichts Neues
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "auto"})
+    assert r["type"] == "abort" and r["reason"] == "nichts_gefunden"

@@ -30,11 +30,15 @@ from .logic import (
     STATUS_ZUHAUSE,
     Punkt,
     Verlauf,
+    WlanLerner,
     bestimme_status,
     entfernung_km,
     ereignis_text,
     fahrtzeit_min,
+    gueltige_ssid,
     lokal_zuhause,
+    nah_zuhause,
+    weg_bestaetigt,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -61,6 +65,8 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.status: str | None = None
         self.status_seit: datetime | None = None
         self.ereignisse: list[dict[str, str]] = []
+        self.lerner = WlanLerner()
+        self._weg_seit: float | None = None
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
 
     @property
@@ -88,12 +94,15 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if seit := daten.get("status_seit"):
             self.status_seit = dt_util.parse_datetime(seit)
         self.ereignisse = daten.get("ereignisse", [])
+        wlan = daten.get("wlan") or {}
+        self.lerner = WlanLerner(dict(wlan.get("zuhause", {})), dict(wlan.get("unterwegs", {})))
 
     def _speichern(self) -> None:
         self._store.async_delay_save(lambda: {
             "status": self.status,
             "status_seit": self.status_seit.isoformat() if self.status_seit else None,
             "ereignisse": self.ereignisse,
+            "wlan": {"zuhause": self.lerner.zuhause, "unterwegs": self.lerner.unterwegs},
         }, 10)
 
     @callback
@@ -131,13 +140,31 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         anwesenheit = [
             (s.state if (s := self.hass.states.get(e)) else None) for e in (c.get(CONF_ANWESENHEIT) or [])
         ]
-        lokal, quellen = lokal_zuhause(ssid, heim_ssids(c.get(CONF_HEIM_SSIDS)), anwesenheit)
+        heim_radius = heim.attributes.get("radius") if heim else None
+        nah = nah_zuhause(km, genauigkeit, heim_radius) and gps_zustand in ("home", "not_home")
+
+        # Heim-WLAN selbst lernen: WLAN-Name merken, wenn GPS sicher zuhause oder sicher weg ist
+        gut = genauigkeit is not None and genauigkeit <= 50
+        sicher_zuhause = gps_zustand == "home" or (nah and gut)
+        sicher_weg = km is not None and km > 1.0 and gut
+        if self.lerner.lernen(ssid, sicher_zuhause, sicher_weg):
+            self._speichern()
+        heim_wlan = heim_ssids(c.get(CONF_HEIM_SSIDS)) + self.lerner.heim_ssids()
+
+        lokal, quellen = lokal_zuhause(ssid, heim_wlan, anwesenheit)
         if gps_zustand == "home":
             quellen = ["GPS", *quellen]
+        elif nah:
+            quellen = ["GPS (in der Nähe)", *quellen]
+        roh_zuhause = lokal or gps_zustand == "home" or nah
+        gehalten, self._weg_seit = weg_bestaetigt(self.status == STATUS_ZUHAUSE, roh_zuhause, km,
+                                                  self._weg_seit, ts)
+        if gehalten and not roh_zuhause:
+            quellen = ["wird bestätigt"]
 
         zonen_name = gps_zustand if gps_zustand not in (None, "home", "not_home") else None
         steht = self.verlauf.steht(ts)
-        status = bestimme_status(gps_zustand, zonen_name, lokal, steht)
+        status = bestimme_status(gps_zustand, zonen_name, gehalten, steht)
         zuhause = status == STATUS_ZUHAUSE
 
         if status != self.status:
@@ -157,7 +184,8 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "status_seit": self.status_seit,
             "zuhause": zuhause,
             "quellen": quellen,
-            "ssid": ssid,
+            "ssid": ssid if gueltige_ssid(ssid) else None,
+            "heim_wlan": heim_wlan,
             "entfernung_km": 0.0 if zuhause else (round(km, 1) if km is not None else None),
             "richtung": richtung,
             "fahrtzeit_min": minuten,
