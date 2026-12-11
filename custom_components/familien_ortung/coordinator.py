@@ -200,6 +200,10 @@ class OrtungCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Ein frisch geortetes Begleitgerät (Uhr, iPhone) weit weg schlägt WLAN/Router des liegengelassenen Handys
         if lokal and quelle != c[CONF_GPS] and km is not None and km >= WEG_GILT_KM:
             lokal, quellen = False, []
+        # Genaues GPS deutlich weg (> 1 km) schlägt das WLAN: z. B. VPN (WireGuard) zum Heimnetz
+        # oder ein hängengebliebener WLAN-Name in der App
+        elif lokal and km is not None and km > 1.0 and genauigkeit is not None and genauigkeit <= 100:
+            lokal, quellen = False, []
         if gps_zustand == "home":
             quellen = ["GPS", *quellen]
         elif nah:

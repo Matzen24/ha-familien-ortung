@@ -170,3 +170,17 @@ def test_passt_zu():
     assert passt_zu("Leonie", "Leonie‘s Iphone (2)")
     assert passt_zu("Rosie", "iPhone von ROSI (2)")
     assert not passt_zu("Oma", "DOROTHEAs iPhone")
+
+
+async def test_vpn_wlan_schlaegt_gps_nicht(hass: HomeAssistant):
+    """Heim-WLAN-Name per VPN gemeldet, GPS aber 6 km weg -> nicht zuhause."""
+    await _zone(hass)
+    hass.states.async_set("device_tracker.vpn_app", "not_home", {"latitude": 51.05, "longitude": 13.0, "gps_accuracy": 6})
+    hass.states.async_set("sensor.vpn_ssid", "Heimnetz")
+    entry = MockConfigEntry(domain=DOMAIN, title="Vpn", data={
+        "typ": "person", "name": "Vpn", "gps_tracker": "device_tracker.vpn_app",
+        "ssid_sensor": "sensor.vpn_ssid", "heim_ssids": "Heimnetz", "weitere_tracker": [], "logbuch": False})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.ortung_vpn_status").state != "Zuhause"
